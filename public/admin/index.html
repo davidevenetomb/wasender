@@ -1,0 +1,443 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>waSender — Pannello account</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: #f6f7f9;
+    --panel: #ffffff;
+    --text: #1a1d23;
+    --muted: #6b7280;
+    --border: #e3e6ea;
+    --accent: #2563eb;
+    --accent-fg: #ffffff;
+    --danger: #dc2626;
+    --ok: #16a34a;
+    --warn: #d97706;
+    --bad: #b91c1c;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #14161a;
+      --panel: #1d2027;
+      --text: #e6e8eb;
+      --muted: #9aa1ab;
+      --border: #2c303a;
+      --accent: #3b82f6;
+      --accent-fg: #0b0d10;
+      --ok: #22c55e;
+      --warn: #f59e0b;
+      --bad: #f87171;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    padding: 24px;
+  }
+  .wrap { max-width: 900px; margin: 0 auto; display: flex; flex-direction: column; gap: 20px; }
+  h1 { font-size: 1.4rem; margin: 0 0 4px; }
+  .sub { color: var(--muted); font-size: 0.9rem; margin: 0; }
+  .panel {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 18px 20px;
+  }
+  .panel h2 { font-size: 1rem; margin: 0 0 12px; }
+  label { display: block; font-size: 0.8rem; color: var(--muted); margin-bottom: 4px; }
+  input[type="text"], input[type="password"] {
+    width: 100%;
+    padding: 8px 10px;
+    border-radius: 6px;
+    border: 1px solid var(--border);
+    background: transparent;
+    color: var(--text);
+    font-size: 0.9rem;
+  }
+  .row { display: flex; gap: 12px; flex-wrap: wrap; align-items: end; }
+  .row > div { flex: 1; min-width: 160px; }
+  button {
+    cursor: pointer;
+    border: none;
+    border-radius: 6px;
+    padding: 8px 14px;
+    font-size: 0.85rem;
+    font-weight: 600;
+    background: var(--accent);
+    color: var(--accent-fg);
+  }
+  button.secondary { background: transparent; border: 1px solid var(--border); color: var(--text); }
+  button.danger { background: var(--danger); color: #fff; }
+  button:disabled { opacity: 0.5; cursor: not-allowed; }
+  table { width: 100%; border-collapse: collapse; font-size: 0.88rem; }
+  th, td { text-align: left; padding: 8px 6px; border-bottom: 1px solid var(--border); vertical-align: middle; }
+  th { color: var(--muted); font-weight: 600; font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.03em; }
+  .badge { display: inline-block; padding: 2px 9px; border-radius: 999px; font-size: 0.75rem; font-weight: 600; color: #fff; }
+  .badge.connected { background: var(--ok); }
+  .badge.awaiting_qr { background: var(--warn); }
+  .badge.connecting, .badge.reconnecting, .badge.disconnected { background: #64748b; }
+  .badge.logged_out { background: var(--bad); }
+  .actions { display: flex; gap: 6px; flex-wrap: wrap; }
+  .msg { font-size: 0.85rem; padding: 8px 10px; border-radius: 6px; }
+  .msg.error { background: rgba(220,38,38,0.12); color: var(--bad); }
+  .msg.ok { background: rgba(22,163,74,0.12); color: var(--ok); }
+  .qr-overlay {
+    position: fixed; inset: 0; background: rgba(0,0,0,0.55);
+    display: flex; align-items: center; justify-content: center; z-index: 10;
+  }
+  .qr-box {
+    background: var(--panel); border-radius: 12px; padding: 24px;
+    display: flex; flex-direction: column; align-items: center; gap: 12px; max-width: 340px;
+  }
+  .qr-box img { width: 260px; height: 260px; image-rendering: pixelated; background: #fff; border-radius: 6px; }
+  .qr-box p { font-size: 0.82rem; color: var(--muted); text-align: center; margin: 0; }
+  .hidden { display: none; }
+  .empty { color: var(--muted); font-size: 0.85rem; padding: 10px 0; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div>
+    <h1>waSender</h1>
+    <p class="sub">Pannello account WhatsApp — connessione, QR, stato invii</p>
+  </div>
+
+  <div class="panel">
+    <h2>Chiave amministratore</h2>
+    <div class="row">
+      <div>
+        <label for="apiKey">ADMIN_API_KEY</label>
+        <input type="password" id="apiKey" placeholder="Incolla qui la tua ADMIN_API_KEY" />
+      </div>
+      <button id="saveKey">Salva</button>
+    </div>
+    <div id="authMsg"></div>
+  </div>
+
+  <div class="panel">
+    <h2>Aggiungi numero</h2>
+    <div class="row">
+      <div>
+        <label for="newAccountId">accountId</label>
+        <input type="text" id="newAccountId" placeholder="es. davide-personale" />
+      </div>
+      <div>
+        <label for="newDisplayName">Nome (opzionale)</label>
+        <input type="text" id="newDisplayName" placeholder="es. Davide" />
+      </div>
+      <div>
+        <label for="newCountry">Paese default (opzionale)</label>
+        <input type="text" id="newCountry" placeholder="es. IT" maxlength="2" />
+      </div>
+      <button id="createAccount">Crea</button>
+    </div>
+    <div id="createMsg"></div>
+  </div>
+
+  <div class="panel">
+    <h2>Account collegati</h2>
+    <div id="accountsMsg"></div>
+    <table>
+      <thead>
+        <tr><th>Account</th><th>Stato</th><th>Numero</th><th>Ultima connessione</th><th>Azioni</th></tr>
+      </thead>
+      <tbody id="accountsBody"></tbody>
+    </table>
+    <div id="accountsEmpty" class="empty hidden">Nessun account creato.</div>
+  </div>
+</div>
+
+<div id="qrOverlay" class="qr-overlay hidden">
+  <div class="qr-box">
+    <strong id="qrTitle"></strong>
+    <img id="qrImage" alt="QR code" />
+    <p>Apri WhatsApp &gt; Dispositivi collegati &gt; Collega un dispositivo, e inquadra il codice. Si aggiorna automaticamente finché resta in attesa.</p>
+    <button class="secondary" id="closeQr">Chiudi</button>
+  </div>
+</div>
+
+<div id="testOverlay" class="qr-overlay hidden">
+  <div class="qr-box" style="width: 100%;">
+    <strong id="testTitle"></strong>
+    <div style="width: 100%;">
+      <label for="testTo">Numero destinatario</label>
+      <input type="text" id="testTo" placeholder="es. +39 333 1234567" />
+    </div>
+    <div style="width: 100%;">
+      <label for="testMessage">Messaggio</label>
+      <input type="text" id="testMessage" placeholder="Messaggio di prova" />
+    </div>
+    <div id="testMsg" style="width: 100%;"></div>
+    <div class="row" style="width: 100%; justify-content: center;">
+      <button id="sendTest">Invia</button>
+      <button class="secondary" id="closeTest">Chiudi</button>
+    </div>
+  </div>
+</div>
+
+<script>
+const STORAGE_KEY = "wasender_admin_key";
+const apiKeyInput = document.getElementById("apiKey");
+const authMsg = document.getElementById("authMsg");
+const accountsMsg = document.getElementById("accountsMsg");
+const accountsBody = document.getElementById("accountsBody");
+const accountsEmpty = document.getElementById("accountsEmpty");
+const qrOverlay = document.getElementById("qrOverlay");
+const qrImage = document.getElementById("qrImage");
+const qrTitle = document.getElementById("qrTitle");
+const testOverlay = document.getElementById("testOverlay");
+const testTitle = document.getElementById("testTitle");
+const testMsg = document.getElementById("testMsg");
+
+let qrPollTimer = null;
+let qrAccountId = null;
+let listPollTimer = null;
+let testAccountId = null;
+
+function getKey() {
+  return localStorage.getItem(STORAGE_KEY) || "";
+}
+
+apiKeyInput.value = getKey();
+
+document.getElementById("saveKey").addEventListener("click", () => {
+  localStorage.setItem(STORAGE_KEY, apiKeyInput.value.trim());
+  authMsg.innerHTML = '<div class="msg ok">Chiave salvata.</div>';
+  refreshAccounts();
+});
+
+function authHeaders() {
+  return { Authorization: "Bearer " + getKey() };
+}
+
+function showMsg(el, text, type) {
+  el.innerHTML = text ? '<div class="msg ' + type + '">' + text + "</div>" : "";
+}
+
+function statusLabel(status) {
+  const labels = {
+    awaiting_qr: "In attesa di QR",
+    connecting: "Connessione...",
+    connected: "Connesso",
+    disconnected: "Disconnesso",
+    reconnecting: "Riconnessione...",
+    logged_out: "Disconnesso (logout)",
+  };
+  return labels[status] || status;
+}
+
+async function refreshAccounts() {
+  if (!getKey()) return;
+  try {
+    const res = await fetch("/accounts", { headers: authHeaders() });
+    if (res.status === 401) {
+      showMsg(accountsMsg, "Chiave non valida.", "error");
+      accountsBody.innerHTML = "";
+      accountsEmpty.classList.add("hidden");
+      return;
+    }
+    const data = await res.json();
+    showMsg(accountsMsg, "", "ok");
+    renderAccounts(data.accounts || []);
+  } catch (err) {
+    showMsg(accountsMsg, "Errore di rete: " + err.message, "error");
+  }
+}
+
+function renderAccounts(accounts) {
+  accountsBody.innerHTML = "";
+  accountsEmpty.classList.toggle("hidden", accounts.length > 0);
+
+  for (const acc of accounts) {
+    const tr = document.createElement("tr");
+
+    const tdId = document.createElement("td");
+    tdId.textContent = acc.displayName ? acc.id + " (" + acc.displayName + ")" : acc.id;
+
+    const tdStatus = document.createElement("td");
+    const badge = document.createElement("span");
+    badge.className = "badge " + acc.status;
+    badge.textContent = statusLabel(acc.status);
+    tdStatus.appendChild(badge);
+
+    const tdPhone = document.createElement("td");
+    tdPhone.textContent = acc.phoneNumber || "—";
+
+    const tdConnected = document.createElement("td");
+    tdConnected.textContent = acc.lastConnectedAt || "—";
+
+    const tdActions = document.createElement("td");
+    tdActions.className = "actions";
+
+    if (acc.status !== "connected") {
+      const qrBtn = document.createElement("button");
+      qrBtn.className = "secondary";
+      qrBtn.textContent = "Mostra QR";
+      qrBtn.addEventListener("click", () => openQr(acc.id));
+      tdActions.appendChild(qrBtn);
+    } else {
+      const testBtn = document.createElement("button");
+      testBtn.className = "secondary";
+      testBtn.textContent = "Invia test";
+      testBtn.addEventListener("click", () => openTestMessage(acc.id));
+      tdActions.appendChild(testBtn);
+    }
+
+    const delBtn = document.createElement("button");
+    delBtn.className = "danger";
+    delBtn.textContent = "Rimuovi";
+    delBtn.addEventListener("click", () => removeAccount(acc.id));
+    tdActions.appendChild(delBtn);
+
+    tr.append(tdId, tdStatus, tdPhone, tdConnected, tdActions);
+    accountsBody.appendChild(tr);
+  }
+}
+
+document.getElementById("createAccount").addEventListener("click", async () => {
+  const createMsg = document.getElementById("createMsg");
+  const accountId = document.getElementById("newAccountId").value.trim();
+  const displayName = document.getElementById("newDisplayName").value.trim();
+  const defaultCountry = document.getElementById("newCountry").value.trim().toUpperCase();
+
+  if (!accountId) {
+    showMsg(createMsg, "accountId obbligatorio.", "error");
+    return;
+  }
+
+  try {
+    const res = await fetch("/accounts", {
+      method: "POST",
+      headers: { ...authHeaders(), "Content-Type": "application/json" },
+      body: JSON.stringify({
+        accountId,
+        displayName: displayName || undefined,
+        defaultCountry: defaultCountry || undefined,
+      }),
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      showMsg(createMsg, data.error || "Errore nella creazione.", "error");
+      return;
+    }
+    showMsg(createMsg, "Account creato. Recupera il QR per collegarlo.", "ok");
+    document.getElementById("newAccountId").value = "";
+    document.getElementById("newDisplayName").value = "";
+    document.getElementById("newCountry").value = "";
+    refreshAccounts();
+  } catch (err) {
+    showMsg(createMsg, "Errore di rete: " + err.message, "error");
+  }
+});
+
+async function removeAccount(accountId) {
+  if (!confirm("Rimuovere l'account " + accountId + "? Il numero verrà disconnesso.")) return;
+  try {
+    await fetch("/accounts/" + encodeURIComponent(accountId), {
+      method: "DELETE",
+      headers: authHeaders(),
+    });
+    refreshAccounts();
+  } catch (err) {
+    alert("Errore di rete: " + err.message);
+  }
+}
+
+async function openQr(accountId) {
+  qrAccountId = accountId;
+  qrTitle.textContent = accountId;
+  qrOverlay.classList.remove("hidden");
+  await loadQrImage();
+  clearInterval(qrPollTimer);
+  qrPollTimer = setInterval(loadQrImage, 15000);
+}
+
+async function loadQrImage() {
+  if (!qrAccountId) return;
+  try {
+    const res = await fetch("/accounts/" + encodeURIComponent(qrAccountId) + "/qr", {
+      headers: authHeaders(),
+    });
+    if (res.status === 409) {
+      qrImage.removeAttribute("src");
+      closeQr();
+      refreshAccounts();
+      return;
+    }
+    if (!res.ok) return;
+    const blob = await res.blob();
+    qrImage.src = URL.createObjectURL(blob);
+  } catch {
+    // transient network error while polling; next tick retries
+  }
+}
+
+function closeQr() {
+  qrOverlay.classList.add("hidden");
+  clearInterval(qrPollTimer);
+  qrPollTimer = null;
+  qrAccountId = null;
+}
+
+document.getElementById("closeQr").addEventListener("click", closeQr);
+
+function openTestMessage(accountId) {
+  testAccountId = accountId;
+  testTitle.textContent = accountId;
+  document.getElementById("testTo").value = "";
+  document.getElementById("testMessage").value = "Messaggio di prova da waSender";
+  showMsg(testMsg, "", "ok");
+  testOverlay.classList.remove("hidden");
+}
+
+function closeTest() {
+  testOverlay.classList.add("hidden");
+  testAccountId = null;
+}
+
+document.getElementById("closeTest").addEventListener("click", closeTest);
+
+document.getElementById("sendTest").addEventListener("click", async () => {
+  if (!testAccountId) return;
+  const to = document.getElementById("testTo").value.trim();
+  const message = document.getElementById("testMessage").value.trim();
+
+  if (!to || !message) {
+    showMsg(testMsg, "Numero e messaggio sono obbligatori.", "error");
+    return;
+  }
+
+  const sendBtn = document.getElementById("sendTest");
+  sendBtn.disabled = true;
+  showMsg(testMsg, "Invio in corso...", "ok");
+  try {
+    const res = await fetch("/accounts/" + encodeURIComponent(testAccountId) + "/test-message", {
+      method: "POST",
+      headers: { ...authHeaders(), "Content-Type": "application/json" },
+      body: JSON.stringify({ to, message }),
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      showMsg(testMsg, data.error || "Invio fallito.", "error");
+      return;
+    }
+    showMsg(testMsg, "Messaggio inviato a " + data.to + ".", "ok");
+  } catch (err) {
+    showMsg(testMsg, "Errore di rete: " + err.message, "error");
+  } finally {
+    sendBtn.disabled = false;
+  }
+});
+
+refreshAccounts();
+listPollTimer = setInterval(refreshAccounts, 4000);
+</script>
+</body>
+</html>
